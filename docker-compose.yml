@@ -9,10 +9,11 @@
 # target with that host.
 x-rabbitmq: &rabbitmq
   RABBITMQ_HOST: ${RABBITMQ_HOST:-logos-rabbitmq}
-  RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+  RABBITMQ_PORT: ${RABBITMQ_PORT:-}
   RABBITMQ_USER: ${RABBITMQ_USER:-logos}
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
   RABBITMQ_VHOST: ${RABBITMQ_VHOST:-/}
+  RABBITMQ_TLS: ${RABBITMQ_TLS:-false}
 
 services:
   ssh-channel:
@@ -28,6 +29,10 @@ services:
       <<: *rabbitmq
       CHANNEL_ID: ${CHANNEL_ID:-ssh-local}
       LOGOS_CORE_BASE_URL: ${LOGOS_CORE_BASE_URL:-http://logos-core-dev:8002}
+      # Core's certificate, for HTTPS and AMQP over TLS to its front (pinned,
+      # or not checked); a CA file is mounted and named in LOGOS_CORE_CA_FILE.
+      LOGOS_CORE_CERT_SHA256: ${LOGOS_CORE_CERT_SHA256:-}
+      LOGOS_CORE_TLS_INSECURE: ${LOGOS_CORE_TLS_INSECURE:-}
       MAX_CONNECTIONS: ${MAX_CONNECTIONS:-1000}
       LOG_FORMAT: ${LOG_FORMAT:-json}
     extra_hosts:
@@ -47,6 +52,10 @@ services:
       FACTORY_ID: ${FACTORY_ID:-ssh-factory-local}
       # Builds fetch their files from core and upload the artifact to it.
       LOGOS_CORE_BASE_URL: ${LOGOS_CORE_BASE_URL:-http://logos-core-dev:8002}
+      # Core's certificate, for HTTPS and AMQP over TLS to its front (pinned,
+      # or not checked); a CA file is mounted and named in LOGOS_CORE_CA_FILE.
+      LOGOS_CORE_CERT_SHA256: ${LOGOS_CORE_CERT_SHA256:-}
+      LOGOS_CORE_TLS_INSECURE: ${LOGOS_CORE_TLS_INSECURE:-}
       LOG_FORMAT: ${LOG_FORMAT:-json}
     networks:
       - logos

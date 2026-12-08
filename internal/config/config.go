@@ -4,7 +4,7 @@ package config
 
 import (
 	"fmt"
-	"net"
+	"github.com/logoscore/logos-golang-module-core/pkg/module"
 	"net/url"
 	"os"
 	"strconv"
@@ -63,20 +63,14 @@ func LoadFromEnv(envFile string) (Config, error) {
 		return Config{}, fmt.Errorf("CALL_TIMEOUT must be a duration from 1s to 10m (e.g. 2m)")
 	}
 	cfg.CallTimeout = d
-	// Core's broker: its user is logos-core's RABBITMQ_DEFAULT_USER; its
-	// password (RABBITMQ_DEFAULT_PASS) has no default that could fit.
-	password := os.Getenv("RABBITMQ_PASSWORD")
-	if password == "" {
-		return Config{}, fmt.Errorf("RABBITMQ_PASSWORD is required: core's broker password (logos-core's RABBITMQ_DEFAULT_PASS)")
+	// Core's broker (module-core's BrokerURL): RABBITMQ_HOST, _PORT, _USER,
+	// _PASSWORD (required: logos-core's RABBITMQ_DEFAULT_PASS), _VHOST, and
+	// RABBITMQ_TLS for AMQP over TLS to core's front from another host.
+	broker, err := module.BrokerURL(nil)
+	if err != nil {
+		return Config{}, err
 	}
-	vhost := envOr("RABBITMQ_VHOST", "/")
-	cfg.RabbitMQURL = (&url.URL{
-		Scheme: "amqp",
-		User:   url.UserPassword(envOr("RABBITMQ_USER", "logos"), password),
-		Host:   net.JoinHostPort(envOr("RABBITMQ_HOST", "localhost"), envOr("RABBITMQ_PORT", "5672")),
-		// amqp091 takes the vhost from the path minus its leading "/".
-		Path: "/" + vhost,
-	}).String()
+	cfg.RabbitMQURL = broker
 	cfg.LogFormat = strings.ToLower(envOr("LOG_FORMAT", "json"))
 	if cfg.LogFormat != "json" && cfg.LogFormat != "text" {
 		return Config{}, fmt.Errorf("LOG_FORMAT must be json or text")

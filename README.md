@@ -418,7 +418,7 @@ self-signed core, `LOGOS_CORE_CA_FILE`, `LOGOS_CORE_CERT_SHA256` or
 tasks; core's deadline, 2 minutes, wins when shorter), `LOG_FORMAT` (`json`,
 `text`), `RABBITMQ_*` (`RABBITMQ_HOST` `localhost`, `RABBITMQ_PORT` `5672`,
 `RABBITMQ_USER` `logos`, `RABBITMQ_VHOST` `/`; `RABBITMQ_PASSWORD`, logos-core's
-`RABBITMQ_DEFAULT_PASS`, has no default and is required). The factory: `FACTORY_ID`
+`RABBITMQ_DEFAULT_PASS`, has no default and is required; `RABBITMQ_TLS` (`true`: AMQP over TLS, port 5671 by default, to core's front from another host, trusting its certificate as `LOGOS_CORE_CA_FILE`, `LOGOS_CORE_CERT_SHA256` or `LOGOS_CORE_TLS_INSECURE` say)). The factory: `FACTORY_ID`
 (`ssh-factory-local`), `LOGOS_CORE_BASE_URL` (the channel's, with the same
 TLS settings: builds upload their description to core), `LOG_FORMAT`,
 `RABBITMQ_*` (the channel's defaults, the password required).
