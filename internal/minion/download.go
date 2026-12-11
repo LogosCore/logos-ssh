@@ -122,9 +122,9 @@ type transfer struct {
 // sendFile sends a file core asked for: as a download, or as a stream,
 // which ends with other data.
 func (r *Runner) sendFile(ctx context.Context, t *Task, args protocol.Args, stream bool) {
-	key := uint64(ArgDownloadPath)
+	key, rateKey := uint64(ArgDownloadPath), uint64(ArgDownloadMaxRate)
 	if stream {
-		key = ArgStreamDownloadPath
+		key, rateKey = ArgStreamDownloadPath, ArgStreamDownloadMaxRate
 	}
 	path, _ := protocol.ArgString(args, key)
 	if path == "" {
@@ -154,10 +154,8 @@ func (r *Runner) sendFile(ctx context.Context, t *Task, args protocol.Args, stre
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
 	x := &transfer{id: id, path: abs, file: f, total: uint64(max(info.Size, 0)), sum: sha256.New(), end: make(chan struct{}), stream: stream}
-	if !stream {
-		maxRate, _ := protocol.ArgInt(args, ArgDownloadMaxRate)
-		x.bucket = newRateBucket(maxRate, time.Now())
-	}
+	maxRate, _ := protocol.ArgInt(args, rateKey)
+	x.bucket = newRateBucket(maxRate, time.Now())
 	r.mu.Lock()
 	t.xfer = x
 	r.mu.Unlock()

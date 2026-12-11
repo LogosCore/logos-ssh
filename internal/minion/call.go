@@ -597,10 +597,12 @@ func (w *call) startSend(t protocol.TaskItem, stream bool) []any {
 		return []any{failed(t.Task, abs+" is not a file")}
 	}
 	x := callCtx{Kind: kindSend, Path: abs, Task: t.Task, Size: uint64(max(info.Size, 0))}
-	if !stream {
-		if maxRate, ok := protocol.ArgInt(t.Args, ArgDownloadMaxRate); ok && maxRate > 0 {
-			x.Chunk = min(max(uint64(maxRate), minCappedChunk), uint64(protocol.MaxChunkData))
-		}
+	rateKey := uint64(ArgDownloadMaxRate)
+	if stream {
+		rateKey = ArgStreamDownloadMaxRate
+	}
+	if maxRate, ok := protocol.ArgInt(t.Args, rateKey); ok && maxRate > 0 {
+		x.Chunk = min(max(uint64(maxRate), minCappedChunk), uint64(protocol.MaxChunkData))
 	}
 	xfer := make([]byte, 16)
 	_, _ = rand.Read(xfer)

@@ -52,9 +52,9 @@ type receiving struct {
 // upload puts a file core sends on the host: upload's, or stream_upload's
 // (stream).
 func (r *Runner) upload(ctx context.Context, t *Task, args protocol.Args, stream bool) {
-	fileArg, pathArg, overwriteArg := uint64(ArgUploadFile), uint64(ArgUploadPath), uint64(ArgUploadOverwrite)
+	fileArg, pathArg, overwriteArg, rateArg := uint64(ArgUploadFile), uint64(ArgUploadPath), uint64(ArgUploadOverwrite), uint64(ArgUploadMaxRate)
 	if stream {
-		fileArg, pathArg, overwriteArg = ArgStreamUploadStream, ArgStreamUploadPath, ArgStreamUploadOverwrite
+		fileArg, pathArg, overwriteArg, rateArg = ArgStreamUploadStream, ArgStreamUploadPath, ArgStreamUploadOverwrite, ArgStreamUploadMaxRate
 	}
 	offer, err := protocol.ArgFile(args, fileArg)
 	if err != nil {
@@ -89,10 +89,8 @@ func (r *Runner) upload(ctx context.Context, t *Task, args protocol.Args, stream
 		}
 	}()
 	x := &receiving{offer: *offer, file: tmp, sum: sha256.New(), end: make(chan struct{}), sized: !offer.Stream}
-	if !stream {
-		maxRate, _ := protocol.ArgInt(args, ArgUploadMaxRate)
-		x.bucket = newRateBucket(maxRate, time.Now())
-	}
+	maxRate, _ := protocol.ArgInt(args, rateArg)
+	x.bucket = newRateBucket(maxRate, time.Now())
 	if x.sized && offer.Size == 0 {
 		x.over = true
 		close(x.end)
