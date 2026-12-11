@@ -14,8 +14,8 @@ github.com/logoscore/logos-golang-factory-core v0.9.1 h1:yiXduwX//3sLJZOeQWaggyt
 github.com/logoscore/logos-golang-factory-core v0.9.1/go.mod h1:s2jQ4yzjMsvTWeIG2whXtFH/MM3vjXj48ENV/91zxic=
 github.com/logoscore/logos-golang-module-core v0.5.1 h1:BSUegASceZoc6rzGu0eLJqEdTSTHebWv9aZsW3AmpHQ=
 github.com/logoscore/logos-golang-module-core v0.5.1/go.mod h1:m5KbkcQknkLpfD6uEtEd3EjhfNzLsiY7v6B/5y9sY8I=
-github.com/logoscore/logos-golang-protocol v0.79.0 h1:eKWpWeBTx+KjpGja5nFVKwy1L71neU2ohRYuuhrZpvo=
-github.com/logoscore/logos-golang-protocol v0.79.0/go.mod h1:u5+5QwLHML635VWwWPK7IwpNbM5Md98cE5wxTf03bgc=
+github.com/logoscore/logos-golang-protocol v0.80.0 h1:35CNoJisuwgdyfvADeGXjexeY2rIIdBLRMvIWm6cVD0=
+github.com/logoscore/logos-golang-protocol v0.80.0/go.mod h1:u5+5QwLHML635VWwWPK7IwpNbM5Md98cE5wxTf03bgc=
 github.com/pkg/sftp v1.13.12 h1:Myhzy/ZzLPnCtE2F2WtDHsgs8RfgMnH2gfbHuCJhkMU=
 github.com/pkg/sftp v1.13.12/go.mod h1:uNkH9roSXglNJqM+glJJi+TQXQUm0fXFWqCFmT8hsN0=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=

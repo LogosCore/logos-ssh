@@ -64,7 +64,11 @@ var buildSchema = protocol.BuildSchema{
 			ID: "download", Op: ops.Download, Label: "Download a file", Default: true,
 			Description: "Sends a file from the server to core, over SFTP.",
 			Result:      protocol.ResultFileDownload, Action: protocol.ActionDownloadFile,
-			Params: []protocol.FieldSpec{{Key: "path", Num: minion.ArgDownloadPath, Type: protocol.FieldString, Label: "Path", Required: true}},
+			Params: []protocol.FieldSpec{
+				{Key: "path", Num: minion.ArgDownloadPath, Type: protocol.FieldString, Label: "Path", Required: true, Order: 1},
+				{Key: protocol.ParamMaxRate, Num: minion.ArgDownloadMaxRate, Type: protocol.FieldBytes, Label: "Max speed", Unit: "B/s", Min: 0, Default: 0, Order: 2,
+					Description: "The most the file moves, bytes a second; 0 for no cap."},
+			},
 		},
 		{
 			ID: "stream_download", Op: ops.StreamDownload, Label: "Stream a file", Default: true,
@@ -82,6 +86,8 @@ var buildSchema = protocol.BuildSchema{
 					Description: "Where it goes on the server; a folder takes it under its own name."},
 				{Key: "overwrite", Num: minion.ArgUploadOverwrite, Type: protocol.FieldBool, Label: "Overwrite", Default: false, Order: 3,
 					Description: "Replace a file already there."},
+				{Key: protocol.ParamMaxRate, Num: minion.ArgUploadMaxRate, Type: protocol.FieldBytes, Label: "Max speed", Unit: "B/s", Min: 0, Default: 0, Order: 4,
+					Description: "The most the file moves, bytes a second; 0 for no cap."},
 			},
 		},
 		{

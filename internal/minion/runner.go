@@ -588,6 +588,15 @@ func (r *Runner) acked(xfer []byte, next uint64, hold bool) {
 func (r *Runner) PollEvery() time.Duration {
 	r.mu.Lock()
 	p := r.poll
+	now := time.Now()
+	for _, t := range r.tasks {
+		if d, wait := t.xfer.rateWait(now); wait && (p == 0 || d < p) {
+			p = d
+		}
+		if d, wait := t.recv.rateWait(now); wait && (p == 0 || d < p) {
+			p = d
+		}
+	}
 	r.mu.Unlock()
 	// A tunnel's stream sends again unasked (from its ack, a probe).
 	if d, due := r.tun.due(); due && (p == 0 || d < p) {

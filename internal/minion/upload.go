@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"hash"
 	"io/fs"
+	"time"
 
 	"github.com/logoscore/logos-golang-protocol/protocol"
 )
@@ -42,9 +43,10 @@ type receiving struct {
 	held  bool
 	// end is closed when the file is all there, or the transfer failed
 	// (err).
-	end  chan struct{}
-	err  string
-	over bool
+	end    chan struct{}
+	err    string
+	over   bool
+	bucket *rateBucket
 }
 
 // upload puts a file core sends on the host: upload's, or stream_upload's
@@ -87,6 +89,10 @@ func (r *Runner) upload(ctx context.Context, t *Task, args protocol.Args, stream
 		}
 	}()
 	x := &receiving{offer: *offer, file: tmp, sum: sha256.New(), end: make(chan struct{}), sized: !offer.Stream}
+	if !stream {
+		maxRate, _ := protocol.ArgInt(args, ArgUploadMaxRate)
+		x.bucket = newRateBucket(maxRate, time.Now())
+	}
 	if x.sized && offer.Size == 0 {
 		x.over = true
 		close(x.end)
@@ -181,7 +187,26 @@ func (x *receiving) finish(err string) {
 
 // asking: the transfer wants the next chunk asked for.
 func (x *receiving) asking() bool {
-	return x != nil && !x.over && !x.asked && !x.held
+	return x.askingAt(time.Now())
+}
+
+func (x *receiving) askingAt(now time.Time) bool {
+	if x == nil || x.over || x.asked || x.held {
+		return false
+	}
+	if x.bucket == nil || !x.sized {
+		return true
+	}
+	return x.bucket.waitFor(x.offer.Size-x.have, now) == 0
+}
+
+// rateWait is how long until the bucket holds enough bytes to ask for the next chunk.
+func (x *receiving) rateWait(now time.Time) (time.Duration, bool) {
+	if x == nil || x.over || x.asked || x.held || x.bucket == nil || !x.sized {
+		return 0, false
+	}
+	d := x.bucket.waitFor(x.offer.Size-x.have, now)
+	return d, d > 0
 }
 
 // telling: the file is all there, and core is not told yet: its progress
@@ -234,6 +259,7 @@ func (x *receiving) take(c protocol.ChunkItem) {
 	}
 	x.sum.Write(c.Data)
 	x.have += uint64(len(c.Data))
+	x.bucket.take(uint64(len(c.Data)), time.Now())
 	if x.have == x.offer.Size {
 		x.finish("")
 	}

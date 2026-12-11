@@ -62,11 +62,13 @@ const (
 	ArgLsPath = 1
 
 	ArgDownloadPath       = 1
+	ArgDownloadMaxRate    = 2
 	ArgStreamDownloadPath = 1
 
 	ArgUploadFile      = 1
 	ArgUploadPath      = 2
 	ArgUploadOverwrite = 3
+	ArgUploadMaxRate   = 4
 
 	ArgStreamUploadStream    = 1
 	ArgStreamUploadPath      = 2

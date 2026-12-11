@@ -9,9 +9,75 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"time"
 
 	"github.com/logoscore/logos-golang-protocol/protocol"
 )
+
+const minCappedChunk = 4096
+
+// rateBucket paces a capped file transfer (docs: contracts/minion-messages/file-transfers,
+// A capped transfer): it fills at rate bytes a second and holds one chunk (a second's worth
+// of rate, at least 4 KiB and at most protocol.MaxChunkData), so after a pause at most one
+// chunk goes at once.
+type rateBucket struct {
+	rate   float64
+	cap    uint64
+	tokens float64
+	last   time.Time
+}
+
+func newRateBucket(maxRate int64, now time.Time) *rateBucket {
+	if maxRate <= 0 {
+		return nil
+	}
+	chunk := min(max(uint64(maxRate), minCappedChunk), uint64(protocol.MaxChunkData))
+	return &rateBucket{
+		rate:   float64(maxRate),
+		cap:    chunk,
+		tokens: float64(chunk),
+		last:   now,
+	}
+}
+
+func (b *rateBucket) chunkLimit() int {
+	if b == nil {
+		return protocol.MaxChunkData
+	}
+	return int(b.cap)
+}
+
+func (b *rateBucket) refill(now time.Time) {
+	if b == nil || !now.After(b.last) {
+		return
+	}
+	b.tokens = min(float64(b.cap), b.tokens+now.Sub(b.last).Seconds()*b.rate)
+	b.last = now
+}
+
+func (b *rateBucket) waitFor(need uint64, now time.Time) time.Duration {
+	if b == nil || need == 0 {
+		return 0
+	}
+	b.refill(now)
+	want := float64(min(need, b.cap))
+	if b.tokens >= want {
+		return 0
+	}
+	d := time.Duration(((want - b.tokens) / b.rate) * float64(time.Second))
+	if d < time.Millisecond {
+		d = time.Millisecond
+	}
+	return d
+}
+
+func (b *rateBucket) take(n uint64, now time.Time) {
+	if b == nil || n == 0 {
+		return
+	}
+	b.refill(now)
+	b.tokens = max(0, b.tokens-float64(n))
+}
 
 // A download sends a file core asked for (docs:
 // contracts/minion-messages/file-transfers): in chunks of at most
@@ -50,6 +116,7 @@ type transfer struct {
 	held      bool
 	started   bool
 	gap       bool
+	bucket    *rateBucket
 }
 
 // sendFile sends a file core asked for: as a download, or as a stream,
@@ -87,6 +154,10 @@ func (r *Runner) sendFile(ctx context.Context, t *Task, args protocol.Args, stre
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
 	x := &transfer{id: id, path: abs, file: f, total: uint64(max(info.Size, 0)), sum: sha256.New(), end: make(chan struct{}), stream: stream}
+	if !stream {
+		maxRate, _ := protocol.ArgInt(args, ArgDownloadMaxRate)
+		x.bucket = newRateBucket(maxRate, time.Now())
+	}
 	r.mu.Lock()
 	t.xfer = x
 	r.mu.Unlock()
@@ -133,7 +204,26 @@ func (x *transfer) finish(err string) {
 
 // sending: the transfer has a chunk to put in the next message.
 func (x *transfer) sending() bool {
-	return x != nil && !x.over && !x.waiting && !x.held
+	return x.sendingAt(time.Now())
+}
+
+func (x *transfer) sendingAt(now time.Time) bool {
+	if x == nil || x.over || x.waiting || x.held {
+		return false
+	}
+	if x.bucket == nil || (x.stream && !x.announced) {
+		return true
+	}
+	return x.bucket.waitFor(x.total-x.acked, now) == 0
+}
+
+// rateWait is how long until the bucket holds enough bytes for the next chunk.
+func (x *transfer) rateWait(now time.Time) (time.Duration, bool) {
+	if x == nil || x.over || x.waiting || x.held || x.bucket == nil || (x.stream && !x.announced) {
+		return 0, false
+	}
+	d := x.bucket.waitFor(x.total-x.acked, now)
+	return d, d > 0
 }
 
 // chunk is the next chunk, of at most room bytes, read from the file and
@@ -146,13 +236,14 @@ func (x *transfer) chunk(t *Task, room int) (protocol.ChunkItem, error) {
 		x.waiting = true
 		return protocol.ChunkItem{T: protocol.ItemChunk, Xfer: x.id, Total: &total, Task: t.id, Name: x.path, Data: []byte{}}, nil
 	}
-	n := min(uint64(min(room, protocol.MaxChunkData)), x.total-x.acked)
+	n := min(uint64(min(room, x.bucket.chunkLimit())), x.total-x.acked)
 	data := make([]byte, n)
 	if _, err := x.file.ReadAt(data, int64(x.acked)); err != nil && !errors.Is(err, io.EOF) { //nolint:gosec // an offset within the file
 		return protocol.ChunkItem{}, err
 	} else if errors.Is(err, io.EOF) {
 		return protocol.ChunkItem{}, fmt.Errorf("%s got shorter while sent", x.path)
 	}
+	x.bucket.take(n, time.Now())
 	if x.acked > x.hashed {
 		// Read ahead of the hash (a stream resumed from further on): the
 		// whole's SHA-256 is not known.

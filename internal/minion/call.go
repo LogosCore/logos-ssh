@@ -486,6 +486,8 @@ type callCtx struct {
 	AnyFS      bool   `cbor:"19,keyasint,omitempty"`
 	Dev        uint64 `cbor:"20,keyasint,omitempty"`
 	HasDev     bool   `cbor:"21,keyasint,omitempty"`
+	// Chunk caps a capped download's chunk size (a second's worth of max_rate).
+	Chunk uint64 `cbor:"22,keyasint,omitempty"`
 }
 
 const (
@@ -595,6 +597,11 @@ func (w *call) startSend(t protocol.TaskItem, stream bool) []any {
 		return []any{failed(t.Task, abs+" is not a file")}
 	}
 	x := callCtx{Kind: kindSend, Path: abs, Task: t.Task, Size: uint64(max(info.Size, 0))}
+	if !stream {
+		if maxRate, ok := protocol.ArgInt(t.Args, ArgDownloadMaxRate); ok && maxRate > 0 {
+			x.Chunk = min(max(uint64(maxRate), minCappedChunk), uint64(protocol.MaxChunkData))
+		}
+	}
 	xfer := make([]byte, 16)
 	_, _ = rand.Read(xfer)
 	if stream {
@@ -617,7 +624,11 @@ func (w *call) startSend(t protocol.TaskItem, stream bool) []any {
 // chunk (from 0) says the file's size, task and path, the last its
 // SHA-256.
 func (w *call) fileChunk(xfer []byte, x callCtx, off uint64) (protocol.ChunkItem, error) {
-	n := min(uint64(w.chunkRoom()), x.Size-off) //nolint:gosec // a positive room
+	room := w.chunkRoom()
+	if x.Chunk > 0 && int(x.Chunk) < room {
+		room = int(x.Chunk)
+	}
+	n := min(uint64(room), x.Size-off) //nolint:gosec // a positive room
 	data := make([]byte, n)
 	if n > 0 {
 		f, err := w.host.Open(x.Path)
@@ -682,7 +693,7 @@ func (w *call) acked(a protocol.AckItem) []any {
 			return []any{failed(x.Task, x.Path+" changed or is gone while it was sent: "+err.Error())}
 		}
 		return []any{c}
-	case kindReceiveStream:
+	case kindReceive, kindReceiveStream:
 		// Bytes came for a stream to the minion: it asks for them, from
 		// where it has the file.
 		info, err := w.host.Stat(x.Tmp)

@@ -212,3 +212,75 @@ func TestUploadStream(t *testing.T) {
 		t.Fatalf("data: %+v %v", f, err)
 	}
 }
+
+func TestUploadMaxRate(t *testing.T) {
+	const rate = 64 * 1024
+	core := newFakeCore(t, rate+16*1024, "capped.bin")
+	dir := t.TempDir()
+	r := newTestRunner(CmdUpload)
+	r.start(protocol.TaskItem{
+		T:    protocol.ItemTask,
+		Task: core.task,
+		Cmd:  uint64(CmdUpload),
+		Args: protocol.Args{
+			ArgUploadFile:      core.offer,
+			ArgUploadPath:      dir,
+			ArgUploadOverwrite: false,
+			ArgUploadMaxRate:   uint64(rate),
+		},
+	})
+
+	sawWait := false
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		r.mu.Lock()
+		ended := len(r.tasks) == 1 && r.tasks[0].ended && !r.tasks[0].recv.telling()
+		r.mu.Unlock()
+		if ended {
+			break
+		}
+		if !r.Pending() {
+			if r.PollEvery() > 0 {
+				sawWait = true
+			}
+			time.Sleep(5 * time.Millisecond)
+			continue
+		}
+		items := r.Outgoing()
+		r.Delivered()
+		var out []any
+		for _, it := range items {
+			a, ok := it.(protocol.AckItem)
+			if !ok || a.Xfer == nil {
+				continue
+			}
+			if *a.Next == uint64(len(core.body)) {
+				core.toldAll = true
+				continue
+			}
+			off := *a.Next
+			end := min(off+rate, uint64(len(core.body)))
+			ch := protocol.ChunkItem{T: protocol.ItemChunk, Xfer: a.Xfer, Off: off, Data: core.body[off:end]}
+			if off == 0 {
+				total := uint64(len(core.body))
+				ch.Total, ch.Task = &total, core.task
+			}
+			if end == uint64(len(core.body)) {
+				ch.SHA256 = core.offer.SHA256
+			}
+			out = append(out, ch)
+		}
+		r.Take(coreSays(t, out...), items)
+	}
+	task := waitEnd(t, r, time.Second)
+	if !task.ok || !core.toldAll {
+		t.Fatalf("ended %+v, toldAll %v", task, core.toldAll)
+	}
+	if !sawWait {
+		t.Fatal("expected PollEvery to report rate-limit wait before second ask")
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "capped.bin"))
+	if err != nil || !bytes.Equal(got, core.body) {
+		t.Fatalf("written mismatch: %v", err)
+	}
+}
